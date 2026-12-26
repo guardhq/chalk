@@ -1,6 +1,7 @@
+import { createLogger, jsonLines, memoryTransport } from './helpers.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLogger, jsonLines, memoryTransport } from './helpers.js';
+
 
 const json = (options = {}) => createLogger({ format: 'json', level: 'trace', ...options });
 
@@ -50,6 +51,12 @@ describe('json format', () => {
     assert.deepEqual([line._level, line._time, line._msg, line._scope], [5, 'now', 'hi', 'x']);
   });
 
+  it('keeps a __proto__ field when others are prefixed', () => {
+    const { logger, stream } = json();
+    logger.info('payload', JSON.parse('{"__proto__": 1, "level": 5}'));
+    assert.match(stream.output, /"__proto__":1,"_level":5}\n$/);
+  });
+
   it('prefixes an err field when an error is logged too', () => {
     const { logger, stream } = json();
     logger.error('Request failed', { err: 'E_TIMEOUT' }, new Error('upstream'));
@@ -75,7 +82,6 @@ describe('json format', () => {
     assert.equal(first.err.status, 403);
     assert.match(first.err.stack, /^Error: Request failed\n {4}at /);
     assert.deepEqual([first.err.cause.type, first.err.cause.message], ['RangeError', 'too far']);
-    // If only an error is logged, its message becomes msg
     assert.equal(second.msg, 'Many failed');
     assert.equal(second.err.errors[0].message, 'a');
   });
@@ -109,28 +115,5 @@ describe('json format', () => {
     logger.info('line one\nline "two"\t');
     assert.equal(stream.lines.length, 1);
     assert.equal(jsonLines(stream)[0].msg, 'line one\nline "two"\t');
-  });
-
-  it('adds the helpers\' details as fields', () => {
-    const { logger, stream } = json();
-    logger.api('POST', '/api/login', 401, 8.72);
-    logger.ws('GUILD_CREATE', 'socket-1', 'DISCONNECTED', 'Resuming');
-    logger.cron('cleanup', 'FAILED', 'Timed out');
-    const [api, ws, cron] = jsonLines(stream);
-    assert.deepEqual(api, { ...api, level: 'warn', scope: 'api', msg: 'POST /api/login 401 8.7ms', method: 'POST', url: '/api/login', status: 401, duration: 8.72 });
-    assert.deepEqual(ws, { ...ws, level: 'warn', scope: 'ws', msg: 'Socket socket-1 DISCONNECTED (GUILD_CREATE): Resuming', action: 'DISCONNECTED', socketId: 'socket-1', eventId: 'GUILD_CREATE', description: 'Resuming' });
-    assert.deepEqual(cron, { ...cron, level: 'error', scope: 'cron', msg: 'Job cleanup FAILED: Timed out', job: 'cleanup', state: 'FAILED', description: 'Timed out' });
-  });
-
-  it('leaves out empty helper descriptions, and gives transports the plain message', () => {
-    const transport = memoryTransport();
-    const { logger, stream } = json({ transports: [transport] });
-    logger.ws('READY', 'socket-1', 'CONNECTED');
-    logger.cron('cleanup', 'STARTING');
-    const [ws, cron] = jsonLines(stream);
-    assert.equal(ws.msg, 'Socket socket-1 CONNECTED (READY)');
-    assert.equal(cron.msg, 'Job cleanup STARTING');
-    assert.ok(!('description' in ws) && !('description' in cron));
-    assert.deepEqual(transport.records.map(record => record.message), [ws.msg, cron.msg]);
   });
 });

@@ -2,7 +2,8 @@ import { Chalk } from '../build/index.js';
 import os from 'node:os';
 import pino from 'pino';
 
-const ITERATIONS = 200_000;
+
+const ITERATIONS = 100_000;
 const ROUNDS = 5;
 
 
@@ -20,7 +21,6 @@ const chalkChild = chalkJson.scope('client').scope('shard_4');
 const pinoFile = pino({ base: undefined }, pino.destination({ dest: os.devNull, sync: true, minLength: 4096 }));
 const chalkFile = new Chalk({ format: 'json', console: false, file: { path: os.devNull, format: 'json' } });
 const chalkPrettyFile = new Chalk({ console: false, labels: { client: 'orange' }, file: os.devNull });
-const chalkAsyncFile = new Chalk({ format: 'json', console: false, file: { path: os.devNull, format: 'json', sync: false } });
 
 const cases = [
   ['a message', [
@@ -50,7 +50,6 @@ const cases = [
     ['pino', () => pinoFile.info(fields, 'Member joined')],
     ['chalk json', () => chalkFile.info('Member joined', fields)],
     ['chalk pretty', () => chalkPrettyFile.info('Member joined')],
-    ['chalk async', () => chalkAsyncFile.info('Member joined', fields)],
   ]],
 ];
 
@@ -68,10 +67,13 @@ async function measure(fn) {
   return best;
 }
 
+const overhead = await measure(() => {});
+
 for (const [name, contenders] of cases) {
   console.log(`\nLogging ${name}`);
   for (const [label, fn] of contenders) {
-    const ns = await measure(fn);
-    console.log(`  ${label.padEnd(14)} ${ns.toFixed(0).padStart(6)} ns/op  ${Math.round(1e9 / ns).toLocaleString('en-US').padStart(12)} ops/s`);
+    const ns = await measure(fn) - overhead;
+    const speed = ns < 1 ? 'less than 1 ns' : `${ns.toFixed(0)} ns  (${Math.round(1e9 / ns).toLocaleString('en-US')} per second)`;
+    console.log(`  ${label.padEnd(14)} ${speed}`);
   }
 }

@@ -1,8 +1,8 @@
 import type { ColorInput, Fields, Labels, LogRecord, LogType } from '../types';
-import { ColorPalette, LabelColors, toRGB, type RGB } from '../utils/colors';
+import { ColorPalette, stripColors, toRGB, type RGB } from '../utils/colors';
 import { isError, isPlainObject, safeText } from '../utils/serialize';
-import { inspect, stripVTControlCharacters } from 'node:util';
 import { TypeLevel } from './Levels';
+import { inspect } from 'node:util';
 
 
 export interface Label {
@@ -46,7 +46,7 @@ export class Scope {
     const labels = new Map(this.labels.map(label => [label.name, label.color]));
     for (const [name, color] of Object.entries(changes)) {
       if (color === false) labels.delete(name);
-      else labels.set(name, labelColor(name, color, `${optionName}.${name}`));
+      else labels.set(name, color === true ? ColorPalette.grey : toRGB(color, `${optionName}.${name}`));
     }
     return new Scope(Array.from(labels, ([name, color]) => ({ name, color })), this.fields);
   }
@@ -67,8 +67,6 @@ export class Entry implements LogRecord {
     readonly time: number,
     readonly args: readonly unknown[],
     readonly scope: Scope,
-    readonly extra?: Readonly<Fields>,
-    readonly summary?: string,
   ) {}
 
   get level() {
@@ -80,7 +78,7 @@ export class Entry implements LogRecord {
   }
 
   get message() {
-    return this.summary ?? this.parts.message;
+    return this.parts.message;
   }
 
   get error() {
@@ -97,31 +95,26 @@ export class Entry implements LogRecord {
 
   #mergeFields(): Readonly<Fields> {
     const { objects } = this.parts;
-    if (!objects && !this.extra) return this.scope.fields ?? EMPTY;
-    const sources = [...(objects ?? []), this.extra ?? EMPTY];
-    try {
-      return sources.reduce<Fields>((fields, source) => ({ ...fields, ...source }), { ...this.scope.fields });
-    } catch {
-      const fields: Fields = { ...this.scope.fields };
-      for (const source of sources) {
-        for (const key of Object.keys(source)) {
-          try {
-            fields[key] = source[key];
-          } catch {
-            fields[key] = '[Unreadable]';
-          }
-        }
-      }
-      return fields;
-    }
+    if (!objects) return this.scope.fields ?? EMPTY;
+    return objects.reduce<Fields>((fields, source) => ({ ...fields, ...readable(source) }), { ...this.scope.fields });
   }
 }
 
 
-function labelColor(name: string, color: ColorInput | true, optionName: string): RGB {
-  if (color !== true) return toRGB(color, optionName);
-  const key = name.toLowerCase();
-  return ColorPalette[Object.hasOwn(LabelColors, key) ? LabelColors[key] : 'grey'];
+function readable(source: Record<string, unknown>): Fields {
+  try {
+    return { ...source };
+  } catch {
+    return Object.fromEntries(Object.keys(source).map(key => [key, readKey(source, key)]));
+  }
+}
+
+function readKey(source: Record<string, unknown>, key: string): unknown {
+  try {
+    return source[key];
+  } catch {
+    return '[Unreadable]';
+  }
 }
 
 function analyze(args: readonly unknown[]): Parts {
@@ -158,6 +151,5 @@ function analyze(args: readonly unknown[]): Parts {
   }
 
   if (!message && error) message = safeText(error.message);
-  if (message.includes('\x1b')) message = stripVTControlCharacters(message);
-  return { message, error, objects };
+  return { message: stripColors(message), error, objects };
 }

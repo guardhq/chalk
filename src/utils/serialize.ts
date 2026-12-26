@@ -1,4 +1,5 @@
 import { inspect, types } from 'node:util';
+import { stripColors } from './colors';
 
 
 export interface SerializedError {
@@ -69,11 +70,12 @@ function serializeNested(value: unknown, seen: Set<unknown>): unknown {
 }
 
 
+/** Same as `JSON.stringify()` without colors, but skips its overhead for short text that has nothing to escape. */
 export function quote(text: string): string {
-  if (text.length > 64) return JSON.stringify(text);
+  if (text.length > 64) return JSON.stringify(stripColors(text));
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
-    if (code < 32 || code === 34 || code === 92 || (code >= 0xd800 && code <= 0xdfff)) return JSON.stringify(text);
+    if (code < 32 || code === 34 || code === 92 || (code >= 0xd800 && code <= 0xdfff)) return JSON.stringify(stripColors(text));
   }
   return `"${text}"`;
 }

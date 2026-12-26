@@ -1,4 +1,5 @@
-import type { ColorName, OutputStream } from '../types';
+import type { ColorName, LogType, OutputStream } from '../types';
+import { stripVTControlCharacters } from 'node:util';
 import { ChalkError } from '../core/ChalkError';
 
 
@@ -12,8 +13,7 @@ export interface Style {
 
 export const NO_STYLE: Style = Object.freeze({ open: '', close: '' });
 
-/** The built-in colors, as `[r, g, b]`. */
-export const ColorPalette: Readonly<Record<ColorName, RGB>> = deepFreeze({
+export const ColorPalette: Readonly<Record<ColorName, RGB>> = {
   red: [238, 98, 130],
   orange: [255, 180, 130],
   yellow: [233, 226, 134],
@@ -26,43 +26,23 @@ export const ColorPalette: Readonly<Record<ColorName, RGB>> = deepFreeze({
   pink: [255, 149, 167],
   peach: [246, 195, 160],
   grey: [237, 242, 251],
-});
+};
 
-
-export const LabelColors: Readonly<Record<string, ColorName>> = Object.freeze({
+export const LevelColors: Readonly<Record<LogType, ColorName>> = {
   trace: 'grey',
   debug: 'violet',
   info: 'blue',
   success: 'green',
+  log: 'grey',
   warn: 'orange',
   error: 'red',
   fatal: 'red',
-  api: 'sky',
-  ws: 'purple',
-  cron: 'peach',
-  performance: 'violet',
-  database: 'violet',
-  redis: 'violet',
-  cluster: 'cyan',
-  shard: 'blue',
-  connected: 'green',
-  disconnected: 'red',
-  client: 'orange',
-  manager: 'sky',
-  command: 'purple',
-  listener: 'yellow',
-});
+};
 
 const parsed = new Map<string, RGB | null>();
 
-function deepFreeze<T extends Record<string, readonly number[]>>(palette: T): Readonly<T> {
-  for (const rgb of Object.values(palette)) Object.freeze(rgb);
-  return Object.freeze(palette);
-}
-
 
 export function parseColor(input: unknown): RGB | undefined {
-  if (Array.isArray(input)) return isChannels(input) ? [input[0], input[1], input[2]] : undefined;
   if (typeof input !== 'string') return undefined;
 
   let rgb = parsed.get(input);
@@ -83,21 +63,9 @@ function parseColorString(value: string): RGB | null {
   if (Object.hasOwn(ColorPalette, value)) return ColorPalette[value as ColorName];
 
   const hex = /^#([\da-f]{3}|[\da-f]{6})$/.exec(value)?.[1];
-  if (hex) {
-    const n = Number.parseInt(hex.length === 3 ? hex.replace(/./g, '$&$&') : hex, 16);
-    return [n >> 16, (n >> 8) & 255, n & 255];
-  }
-
-  const rgb = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/.exec(value);
-  if (rgb) {
-    const channels = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] as const;
-    return isChannels(channels) ? channels : null;
-  }
-  return null;
-}
-
-function isChannels(value: readonly unknown[]): value is RGB {
-  return value.length === 3 && value.every(c => Number.isInteger(c) && (c as number) >= 0 && (c as number) <= 255);
+  if (!hex) return null;
+  const n = Number.parseInt(hex.length === 3 ? hex.replace(/./g, '$&$&') : hex, 16);
+  return [n >> 16, (n >> 8) & 255, n & 255];
 }
 
 
@@ -151,12 +119,16 @@ function toAnsi16(r: number, g: number, b: number): number {
   return brightness === 2 ? code + 60 : code;
 }
 
+export function stripColors(text: string): string {
+  return text.includes('\x1b') ? stripVTControlCharacters(text) : text;
+}
+
 export function toInteger([r, g, b]: RGB): number {
   return (r << 16) | (g << 8) | b;
 }
 
 
-export function detectColorLevel(stream: OutputStream, env: NodeJS.ProcessEnv = process.env): ColorLevel {
+function detectColorLevel(stream: OutputStream, env = process.env): ColorLevel {
   const forced = forcedLevel(env.FORCE_COLOR);
   if (forced === 0) return 0;
   if (forced === undefined && (env.NO_COLOR || env.NODE_DISABLE_COLORS)) return 0;

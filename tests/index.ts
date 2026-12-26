@@ -30,30 +30,22 @@ shard.scope('command_ping', 'peach').debug('Evaluating round-trip latency:', 42,
 logger.scope({ system: false, database: true }).info('Scopes can remove & recolor labels too.');
 
 
-section('3. Helpers');
-const gateway = logger.scope('network', 'violet');
-gateway.api('GET', '/api/v10/guilds/1144589224520192001/members', 200, 14.2);
-gateway.api('POST', '/api/v10/auth/login', 401, 8.7);
-gateway.ws('GUILD_CREATE', 'ws_session_x99', 'CONNECTED', 'Shard matching completed');
-gateway.cron('database-vacuum', 'SUCCESS', 'Purged 420 expired rows');
-
-
-section('4. Colors');
+section('3. Colors');
 logger.log(
   logger.red('red'), logger.orange('orange'), logger.yellow('yellow'), logger.green('green'), logger.cyan('cyan'), logger.blue('blue'),
   logger.purple('purple'), logger.violet('violet'), logger.sky('sky'), logger.pink('pink'), logger.peach('peach'), logger.grey('grey'),
 );
-logger.log(logger.bRed('bold'), logger.hex('#4ADE80', 'hex'), logger.rgb([255, 100, 50], 'rgb'), logger.red(`nested ${logger.bGreen('colors')} work`));
+logger.log(logger.bRed('bold'), logger.color('#4ADE80', 'hex'), logger.red(`nested ${logger.bGreen('colors')} work`));
 
 
-section('5. JSON');
+section('4. JSON');
 const json = new Chalk({ format: 'json', labels: { system: 'sky' }, fields: { app: 'guard' } });
 json.info('Booting core engine services...');
 json.scope('shard_2').child({ shard: 2 }).warn('Resuming session', { sequence: 1337 });
 json.error('Failed to locate secondary recovery node.', new Error('CONNECTION_TIMEOUT', { cause }));
 
 
-section('6. Files & transports');
+section('5. Files & transports');
 const records: LogRecord[] = [];
 const memory: Transport = { level: 'warn', write: (record) => records.push(record) };
 const worker = new Chalk({ labels: { worker_core: 'orange' }, file: './logs/chalk.log', transports: [memory] });

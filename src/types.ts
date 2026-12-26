@@ -2,12 +2,8 @@ export type ColorName =
   | 'red' | 'orange' | 'yellow' | 'green' | 'cyan'
   | 'blue' | 'purple' | 'violet' | 'sky' | 'pink' | 'peach' | 'grey';
 
-/** A palette color name, a hex code (`#4ADE80` or `#4AE`), `rgb(r, g, b)`, or an `[r, g, b]` array. */
-export type ColorInput =
-  | ColorName
-  | `#${string}`
-  | `rgb(${string})`
-  | readonly [number, number, number];
+/** A color name or a hex code (`#4ADE80` or `#4AE`). */
+export type ColorInput = ColorName | `#${string}`;
 
 /** A logger logs its own level and everything above it. `silent` turns logging off. */
 export type ChalkLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal' | 'silent';
@@ -18,17 +14,10 @@ export type LogType = 'trace' | 'debug' | 'info' | 'success' | 'log' | 'warn' | 
 /** `pretty` for people, `json` for log collectors (one JSON object per line). */
 export type LogFormat = 'pretty' | 'json';
 
-/**
- * - `datetime`: `2026-09-26 19:02:33.412` in local time (default)
- * - `time`: `19:02:33.412` in local time
- * - `iso`: `2026-09-26T13:32:33.412Z` in UTC
- */
-export type TimestampStyle = 'datetime' | 'time' | 'iso';
+/** Your own format function, or `false` to turn timestamps off. */
+export type TimestampOption = boolean | ((date: Date) => string);
 
-/** A timestamp style, your own format function, or `false` to turn timestamps off. */
-export type TimestampOption = boolean | TimestampStyle | ((date: Date) => string);
-
-/** Labels shown on every line, mapped to their colors. Use `true` for the default color. */
+/** Labels shown on every line, mapped to their colors. Use `true` for grey. */
 export type Labels = Record<string, ColorInput | true>;
 
 /** Extra data added to records, as key/value pairs. */
@@ -52,7 +41,7 @@ export interface ChalkOptions {
    * `NO_COLOR` and `FORCE_COLOR` are respected.
    */
   colors?: boolean;
-  /** Timestamp format for pretty output: `datetime` (default), `time`, `iso`, a function, or `false`. */
+  /** Timestamps in pretty output, like `2026-09-26 19:02:33.412`. Takes a format function, or `false` to turn them off. */
   timestamps?: TimestampOption;
   /** Labels shown on every line, like `{ client: 'orange' }`. */
   labels?: Labels;
@@ -64,6 +53,11 @@ export interface ChalkOptions {
   file?: string | FileOptions | false;
   /** Also send logs to a Discord webhook. Takes a URL or options. Ignored if empty or `false`. */
   webhook?: string | URL | WebhookOptions | false;
+  /**
+   * Logs a repeating warning or error once, followed by how many times it repeated, e.g. while a database is down.
+   * Applies to the console, file and webhook. Off by default.
+   */
+  dedupe?: boolean | DedupeOptions;
   /** Your own outputs. They get every record the logger logs. */
   transports?: Transport[];
 }
@@ -82,11 +76,10 @@ export interface FileOptions {
   level?: ChalkLevel;
   /** `pretty` (default) writes the console output without colors. `json` writes one JSON object per line. */
   format?: LogFormat;
-  /**
-   * `true` (default) writes synchronously once per tick, so nothing is lost if the app crashes.
-   * `false` writes in the background so it never blocks, but the last few lines can be lost in a crash.
-   */
-  sync?: boolean;
+  /** Largest size of the log file in bytes, before a new one is started. `Infinity` turns this off. Defaults to 20 MB. */
+  maxSize?: number;
+  /** How many old files are kept, as `bot.log.1` (the newest), `bot.log.2` and so on. Defaults to 4. */
+  maxFiles?: number;
 }
 
 export interface WebhookOptions {
@@ -96,12 +89,17 @@ export interface WebhookOptions {
   level?: ChalkLevel;
   /** Overrides the webhook's name. */
   username?: string;
-  /** Overrides the webhook's avatar. */
-  avatarURL?: string;
-  /** Post in this thread (or forum post) instead of the channel. */
-  threadId?: string;
   /** How long to batch logs before sending, in ms. Defaults to 2000. */
   interval?: number;
+}
+
+export interface DedupeOptions {
+  /** How long repeats are held back after the first one, in ms. Doubles while they keep coming. Defaults to a minute. */
+  windowMs?: number;
+  /** The longest a window gets, in ms. Defaults to 30 minutes. */
+  maxWindowMs?: number;
+  /** Most different logs tracked at once. New ones past that are written as usual. Defaults to 500. */
+  maxKeys?: number;
 }
 
 
@@ -151,13 +149,3 @@ export interface Transport {
    */
   flushSync?(): void;
 }
-
-
-export type ApiMethod =
-  | 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH' | 'HEAD' | 'OPTIONS';
-
-export type WSAction =
-  | 'CONNECTED' | 'DISCONNECTED' | 'EVENT_IN' | 'EVENT_OUT';
-
-export type CronState =
-  | 'STARTING' | 'SUCCESS' | 'FAILED';

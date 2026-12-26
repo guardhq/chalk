@@ -1,7 +1,7 @@
+import { createLogger, memoryTransport } from './helpers.js';
+import { Chalk, ChalkError } from '../../build/index.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { Chalk, ChalkError } from '../../build/index.js';
-import { createLogger, memoryTransport } from './helpers.js';
 
 
 describe('levels', () => {
@@ -63,15 +63,6 @@ describe('levels', () => {
     assert.deepEqual(stream.lines, ['[DB] [ERROR] shown', '[DB] [QUERY] [DEBUG] its own level now']);
   });
 
-  it('isLevelEnabled() takes levels & methods', () => {
-    const { logger } = createLogger({ level: 'warn' });
-    assert.equal(logger.isLevelEnabled('info'), false);
-    assert.equal(logger.isLevelEnabled('success'), false);
-    assert.equal(logger.isLevelEnabled('warn'), true);
-    assert.equal(logger.isLevelEnabled('fatal'), true);
-    assert.equal(logger.isLevelEnabled('silent'), false);
-  });
-
   it('gives each transport its own minimum level, above the logger\'s', () => {
     const errors = memoryTransport({ level: 'error' });
     const all = memoryTransport();
@@ -88,7 +79,6 @@ describe('levels', () => {
     let calls = 0;
     const transport = { level: 'error', write: () => calls++ };
     const logger = new Chalk({ console: false, level: 'trace', transports: [transport] });
-    assert.equal(logger.isLevelEnabled('warn'), false);
     logger.warn('skipped');
     logger.error('kept');
     assert.equal(calls, 1);

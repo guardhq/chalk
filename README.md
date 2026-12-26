@@ -1,5 +1,5 @@
-# @guardbot/chalk
-**A fast, colorful logger built for apps, with pretty & JSON output.**
+# @guardhq/chalk
+**A fast, colorful logger for Node.js apps and Discord bots, with pretty and JSON output.**
 
 <div>
   <img src="https://readmebadges.netlify.app/badges/made-with-ts.svg" alt="Made with TypeScript" />
@@ -9,16 +9,16 @@
 
 ## 📦 Installation
 ```bash
-$ npm install @guardbot/chalk # via npm
-$ yarn add @guardbot/chalk    # via yarn
-$ pnpm add @guardbot/chalk    # via pnpm
+$ npm install @guardhq/chalk # via npm
+$ yarn add @guardhq/chalk    # via yarn
+$ pnpm add @guardhq/chalk    # via pnpm
 ```
-Requires **Node.js 22.12 or newer**. Upgrading from 2.x? See the [changelog](./CHANGELOG.md#300).
+Requires **Node.js 22.12 or newer**, and has no dependencies. Upgrading? See the [changelog](./CHANGELOG.md).
 
 
 ## 🪴 Getting Started
 ```ts
-import { Chalk } from '@guardbot/chalk';
+import { Chalk } from '@guardhq/chalk';
 
 const logger = new Chalk({
   level: process.env.DEBUG ? 'debug' : 'info',
@@ -28,30 +28,35 @@ const logger = new Chalk({
 });
 
 logger.info('Logged in as', client.user.tag);
+logger.success('Serving 42 servers.');
 logger.warn('High memory usage:', { heapMb: 512 });
 logger.error('Failed to ban the member.', error);
-logger.success('Serving 42 servers.');
 ```
+Pass anything to a log method: text, objects, and errors, in any order. Errors are shown with their stack, cause, and extra properties.
 
 
 ## ☘️ Log Levels
 | Method | Level (Value) | Description |
 | :---: | :---: | --- |
-| `fatal()` | `fatal` (60) | Unrecoverable errors that require the application to terminate. |
-| `error()` | `error` (50) | Errors that need attention but allow the application to continue. |
-| `warn()` | `warn` (40) | Unexpected events or potential problems that should be monitored. |
-| `info()` | `info` (30) | General information about application activity (**default**). |
-| `success()` | `info` (30) | Successful operations highlighted with a green badge. |
-| `log()` | `info` (30) | General messages displayed without a level badge. |
-| `debug()` | `debug` (20) | Diagnostic information useful for development and troubleshooting. |
-| `trace()` | `trace` (10) | Detailed execution logs for in-depth debugging. |
+| `fatal()` | `fatal` (60) | Errors the app can't recover from. Buffered console and file logs are written right away. |
+| `error()` | `error` (50) | Errors that need attention, while the app keeps running. |
+| `warn()` | `warn` (40) | Something unexpected, or a problem that may be coming. |
+| `info()` | `info` (30) | What the app is doing (**default level**). |
+| `success()` | `info` (30) | Something that went well, with a green badge. |
+| `log()` | `info` (30) | Plain messages, without a level badge. |
+| `debug()` | `debug` (20) | Details that help you find problems. |
+| `trace()` | `trace` (10) | Every small step, for the hardest problems. |
 
-Each logger prints messages at its configured level and above. 
-Set `level: 'silent'` to disable logging.
+A logger logs its own level and everything above it. Set `level: 'silent'` to turn logging off.
+
+You can change the level while the app is running, for one logger and the scopes made from it:
+```ts
+logger.level = 'debug';
+```
 
 
 ## 📘 Scopes and Fields
-Scopes add labels to log entries and share their parent's transports.
+A scope is a logger with extra labels. It writes to the same places as the logger it's made from.
 ```ts
 const redis = logger.scope('redis', 'violet');
 const shard = logger.scope({ shard_4: 'cyan', client: false });
@@ -63,16 +68,17 @@ shard.info('Gateway connected');
 // [SHARD_4] [INFO] Gateway connected
 ```
 
-Use `child()` to attach structured fields to every entry from a logger.
+Use `child()` to add fields to every log instead:
 ```ts
 const log = logger.child({ guildId: guild.id });
-log.info('Member joined', { userId: member.id });
+log.info('Member joined');
+// [CLIENT] [INFO] Member joined guildId=800631529351938089
 ```
-Fields appear as JSON properties or `key=value` pairs in pretty output.
+Fields are shown as `key=value` in pretty logs, and are their own keys in JSON.
 
 
 ## 🎐 JSON Logging
-Set `format: 'json'` for newline-delimited JSON output, suitable for log collectors such as Loki, Datadog, and Better Stack.
+Set `format: 'json'` to write one JSON object per line, for log collectors like Loki, Datadog, and Better Stack.
 ```ts
 const logger = new Chalk({
   format: process.env.NODE_ENV === 'production' ? 'json' : 'pretty',
@@ -85,7 +91,7 @@ logger.scope('client').child({ shard: 4 }).error(
 );
 ```
 
-Example output:
+This is written as a single line. It's spread out here to make it easier to read:
 ```json
 {
   "level": "error",
@@ -97,11 +103,13 @@ Example output:
   "err": {
     "type": "DiscordAPIError",
     "message": "Missing Permissions",
+    "stack": "DiscordAPIError: Missing Permissions\n    at ...",
     "code": 50013,
     "status": 403
   }
 }
 ```
+Fields named like one of the line's own keys get an underscore, so `{ level: 5 }` becomes `"_level": 5`.
 
 
 ## 📁 File Logging
@@ -115,13 +123,16 @@ new Chalk({
     format: 'json',
   },
 });
+```
+The folder is created if it doesn't exist, and several loggers can write to the same file. Logs are written in small batches, and still make it to the file if the app crashes.
 
+When a file reaches 20 MB, it's renamed to `bot.log.1` and a new one is started. The last 4 are kept, and you can change both limits:
+```ts
 new Chalk({
-  file: { path: './logs/bot.log', sync: false },
+  file: { path: './logs/bot.log', maxSize: 50 * 1024 * 1024, maxFiles: 10 },
 });
 ```
-Files are opened once, and their directories are created automatically. Multiple loggers can share the same file.
-By default, logs are written synchronously in batches. Set `sync: false` for background writes that avoid blocking the application on slow disks.
+Set `maxSize: Infinity` to keep everything in one file. Shards can share a file too, as long as they use the same limits.
 
 
 ## 🔔 Discord Webhooks
@@ -133,20 +144,34 @@ new Chalk({
     url: 'https://discord.com/api/webhooks/...',
     level: 'error',
     username: 'Guard Logs',
-    avatarURL: 'https://example.com/logs.png',
-    threadId: '123',
     interval: 2000,
   },
 });
 ```
-Logs are sent as colored embeds, batched up to 10 per message, with repeated lines grouped together.
-Rate limits are respected, failed requests are retried up to three times, and delivery pauses temporarily when Discord is unavailable.
+Webhooks get `warn` and above unless you set a `level`. Logs are sent as colored embeds, up to 10 per message, and repeated lines are sent once with a count. Rate limits are respected, and a message is tried up to three times before it's dropped.
+
+To post in a thread, add `?thread_id=123` to the URL.
+
+
+## 🔁 Repeated Errors
+Turn on `dedupe` to keep one error from filling your logs, like when the database is down.
+```ts
+const logger = new Chalk({ dedupe: true });
+
+// [ERROR] Query failed. Error: connect ECONNREFUSED (repeated 412 times in 1m)
+```
+The first error is logged right away. Repeats are counted and logged as one line after a minute, and that wait doubles each time it keeps repeating, up to 30 minutes. This only applies to `warn` and `error`, and your own transports still get every log.
+
+To change the limits, pass `{ windowMs, maxWindowMs, maxKeys }`. For a single transport, wrap it in a `DedupeTransport`:
+```ts
+new Chalk({ transports: [new DedupeTransport(sentry)] });
+```
 
 
 ## 🧩 Custom Transports
-Add your own outputs by implementing the `Transport` interface.
+Send logs anywhere else with your own transport, which is any object with a `write()` method:
 ```ts
-import { Chalk, ConsoleTransport, type Transport } from '@guardbot/chalk';
+import { Chalk, ConsoleTransport, type Transport } from '@guardhq/chalk';
 
 const sentry: Transport = {
   level: 'error',
@@ -172,8 +197,8 @@ const logger = new Chalk({
 });
 ```
 
-Each transport receives records at its configured level and above, subject to the logger's level. Use `console: false` to disable the default console transport.
-Built-in transports: `ConsoleTransport`, `FileTransport`, and `WebhookTransport`.
+A transport gets the logs at its own `level` and above, as long as the logger's level lets them through. Use `console: false` to turn the default console output off.
+The built-in transports are `ConsoleTransport`, `FileTransport`, `WebhookTransport`, and `DedupeTransport`.
 
 
 ## 🎨 Colors and Timestamps
@@ -181,17 +206,15 @@ Built-in transports: `ConsoleTransport`, `FileTransport`, and `WebhookTransport`
 logger.red('text');
 logger.bGreen('bold text');
 logger.color('#4ADE80', 'hex');
-logger.bcolor([255, 100, 50], 'rgb, in bold');
-logger.strip(coloredText);
+logger.bcolor('#4ADE80', 'bold hex');
 ```
 
-Available colors include red, orange, yellow, green, cyan, blue, purple, violet, sky, pink, peach, and grey. Bold variants are available through the `b` prefix.
-Colors adapt to terminal support and respect `NO_COLOR` and `FORCE_COLOR`. Files, JSON output, and webhooks never contain terminal color codes.
+The colors are red, orange, yellow, green, cyan, blue, purple, violet, sky, pink, peach, and grey. Each has a method and a bold one, like `red()` and `bRed()`. Use `color()` or `bcolor()` for hex codes.
+
+Colors adapt to what the terminal supports, and `NO_COLOR` and `FORCE_COLOR` are respected. Files, JSON logs, and webhooks never contain color codes.
 
 ```ts
-new Chalk({ timestamps: 'datetime' }); // Default
-new Chalk({ timestamps: 'time' });
-new Chalk({ timestamps: 'iso' });
+new Chalk({ timestamps: true }); // The default, like 2026-09-26 19:02:33.412
 new Chalk({ timestamps: false });
 
 const format = new Intl.DateTimeFormat('en-IN', {
@@ -203,22 +226,11 @@ const format = new Intl.DateTimeFormat('en-IN', {
 new Chalk({ timestamps: (date) => format.format(date) });
 ```
 
-Timestamps use the local time zone unless configured otherwise. File logs always include timestamps.
+Timestamps use the local time zone, unless your own function doesn't. Files always have timestamps, and JSON logs always use UTC.
 
-## 🛰️ Helpers
 
-```ts
-logger.api('GET', '/users', 200, 18.4);
-logger.ws('READY', 'socket-1', 'CONNECTED', 'Gateway connection established');
-logger.cron('Daily Cleanup', 'SUCCESS', 'Completed in 1.2s');
-```
-
-`api()` selects the log level based on the HTTP status. `ws()` and `cron()` include their details as structured fields in JSON output.
-
-## 🚀 Production and Shutdown
-
-Flush pending logs and close transports during shutdown.
-
+## 🚀 Shutting Down
+Close the logger before the app exits, so everything that's pending is sent:
 ```ts
 process.on('SIGTERM', async () => {
   logger.info('Shutting down...');
@@ -227,24 +239,40 @@ process.on('SIGTERM', async () => {
   process.exit(0);
 });
 ```
-Use `await logger.flush()` to wait for pending logs without closing transports. Both methods wait up to five seconds for pending webhook delivery.
+Use `await logger.flush()` to do the same without closing anything. Both wait up to five seconds for webhooks.
 
 
-## 📘 Options
+## ⚡ Speed
+Time for each log, next to [Pino](https://github.com/pinojs/pino), one of the fastest loggers for Node.js:
+
+| | Pino (JSON) | Chalk (JSON) | Chalk (pretty) |
+| --- | :---: | :---: | :---: |
+| A message | 85 ns | 85 ns | 58 ns |
+| A message and an object | 268 ns | 237 ns | 308 ns |
+| An error | 637 ns | 628 ns | 836 ns |
+| A level that's off | 2 ns | 3 ns | 3 ns |
+| JSON with an object, to a file | 955 ns | 372 ns | |
+
+Measured on an Apple M4 with Node.js 24, writing to nowhere, so your terminal or disk adds to this. Run `pnpm bench` to try it yourself.
+
+
+## 📋 Options
 | Option | Default | Description |
 | :---: | :---: | --- |
-| `level` | `'info'` | Minimum log level to output. |
-| `format` | `'pretty'` | Output format: `'pretty'` or `'json'`. |
-| `colors` | `Auto` | Enables pretty console colors automatically when supported. |
-| `timestamps` | `'datetime'` | Timestamp format: `'datetime'`, `'time'`, `'iso'`, a custom function, or `false`. |
-| `labels` |  | Labels and their associated colors. |
-| `fields` |  | Custom fields attached to every log record. |
-| `console` | `true` | Enables console output or accepts `{ stream, level }` configuration. |
-| `file` |  | File output path or `{ path, level, format, sync }` configuration. |
-| `webhook` |  | Webhook URL or `{ url, level, username, avatarURL, threadId, interval }` configuration. |
-| `transports` | `[]` | Custom logging transports. |
+| `level` | `'info'` | Lowest level to log. |
+| `format` | `'pretty'` | Console output format: `'pretty'` or `'json'`. |
+| `colors` | Automatic | Turns colors in pretty console output on or off. |
+| `timestamps` | `true` | Shows timestamps. Takes a format function, or `false` to turn them off. |
+| `labels` |  | Labels shown on every line, and their colors. Use `true` for grey. |
+| `fields` |  | Fields added to every log. |
+| `console` | `true` | `false` turns the console off. Takes `{ stream, level }` too. |
+| `file` |  | Path of a log file, or `{ path, level, format, maxSize, maxFiles }`. |
+| `webhook` |  | Discord webhook URL, or `{ url, level, username, interval }`. |
+| `dedupe` | `false` | `true` groups repeating errors. Takes `{ windowMs, maxWindowMs, maxKeys }` too. |
+| `transports` | `[]` | Your own transports. |
 
-Empty or `false` values for `file` and `webhook` disable those outputs.
+An empty or `false` `file` or `webhook` is ignored, so you can pass environment variables directly.
+
 
 ## 🪴 Support
-[![Discord](https://discordwidgets.vercel.app/widgets/invite/GaczkwfgV9?theme=dark)](https://discord.gg/invite/GaczkwfgV9)
+[![Discord](https://discordwidgets.vercel.app/widgets/invite/vamQMmYBNN?theme=dark)](https://discord.gg/invite/vamQMmYBNN)

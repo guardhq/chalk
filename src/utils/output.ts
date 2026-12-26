@@ -26,7 +26,7 @@ function hook() {
       try {
         target.flushSync();
       } catch {
-        continue;
+        // The other targets still need their turn
       }
     }
   });

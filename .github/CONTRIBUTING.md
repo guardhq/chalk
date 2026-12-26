@@ -1,33 +1,33 @@
 # Contributing
-Thanks for your interest in contributing to `@guardbot/chalk`! Whether you're fixing a bug, improving the documentation, or suggesting a new feature, your contributions are welcome.
+Thanks for wanting to contribute to `@guardhq/chalk`! Bug fixes, docs changes, and new ideas are all welcome.
 
-If you have a question or need help getting started, feel free to ask in our [support server](https://discord.gg/invite/GaczkwfgV9). For bug reports and feature requests, please open an [issue on GitHub](https://github.com/guardbotgg/chalk/issues).
+If you have a question, ask in the [support server](https://discord.gg/invite/vamQMmYBNN). For bugs and feature requests, open an [issue on GitHub](https://github.com/guardhq/chalk/issues).
 
 
 ## Getting Started
-You need Node.js 22.12+ and Yarn 1.
+You need Node.js 22.13+ and pnpm 11.
 ```bash
-git clone https://github.com/guardbotgg/chalk.git
+git clone https://github.com/guardhq/chalk.git
 cd chalk
-yarn install
+pnpm install
 ```
 
 ### Available Scripts
-| Command              | Description                                                                            |
-| -------------------- | -------------------------------------------------------------------------------------- |
-| `yarn build`         | Builds the source into `build/`, including ESM, CommonJS, and TypeScript declarations. |
-| `yarn typecheck`     | Checks types across `src/` and `tests/`, including type tests.                         |
-| `yarn lint`          | Runs ESLint to check code quality and consistency.                                     |
-| `yarn test`          | Builds the project and runs the unit tests.                                            |
-| `yarn check:package` | Verifies that the package works correctly with both ESM and CommonJS imports.          |
-| `yarn dev`           | Runs a demo showcasing the logger's features directly from `src/`.                     |
-| `yarn bench`         | Benchmarks the logger against Pino.                                                    |
+| Command              | Description                                                |
+| -------------------- | ---------------------------------------------------------- |
+| `pnpm build`         | Builds `src/` into `build/` (ESM, CommonJS, and types).    |
+| `pnpm typecheck`     | Type checks `src/` and `tests/`, including the type tests. |
+| `pnpm lint`          | Runs ESLint.                                               |
+| `pnpm test`          | Builds and runs the unit tests.                            |
+| `pnpm check:package` | Checks the package can be imported from ESM and CommonJS.  |
+| `pnpm dev`           | Runs a demo of every feature straight from `src/`.         |
+| `pnpm bench`         | Builds and measures the speed next to Pino.                |
 
-Before opening a pull request, it's a good idea to run the type checker, linter, and tests locally so you can catch any issues early.
+Run the type checker, linter, and tests before you open a pull request.
 
 
-### Discord Webhook (Optional)
-You can also test Discord webhook logging while running the demo. Create a `.env` file in the project root and add your webhook URL:
+### Testing Webhooks
+To see the demo's logs in Discord too, add a webhook URL to a `.env` file in the project root:
 ```env
 WEBHOOK_URL=https://discord.com/api/webhooks/...
 ```
@@ -37,33 +37,32 @@ WEBHOOK_URL=https://discord.com/api/webhooks/...
 ```bash
 src/
 ├── core/        # Logger, shared core, scopes, entries, levels, and errors
-├── formatters/  # Pretty and JSON formatters
-├── transports/  # Console, file, and Discord webhook transports
-├── utils/       # Colors, serialization, timestamps, buffering, and exit handling
+├── formatters/  # Pretty, JSON, and Discord embed formatters
+├── transports/  # Console, file, webhook, and dedupe transports
+├── utils/       # Colors, timestamps, JSON, value formatting, and buffering
 └── types.ts     # Public types, including the Transport interface
 
 tests/
 ├── unit/        # Unit tests using node:test, run against the build
-├── types/       # Type tests checked by yarn typecheck
-└── index.ts     # Demo entry point used by yarn dev
+├── types/       # Type tests checked by pnpm typecheck
+└── index.ts     # Demo entry point used by pnpm dev
 
-bench/           # Benchmark scripts used by yarn bench
+bench/           # Benchmark scripts used by pnpm bench
 ```
 
 
 ## Guidelines
-- **No logging errors:** Validate options at initialization. Use `ChalkError` for configuration errors and `process.emitWarning()` for runtime issues. Avoid `console` in `src/`.
-- **Don't lose logs:** Flush buffered output through `flushSync()`, including on `fatal()` and process exit.
-- **Keep it fast:** Cache reusable scope data and benchmark changes that affect performance with `yarn bench`.
-- **Test your changes:** Add tests for bug fixes and new behavior. Use the existing test helpers where possible.
-- **Update docs:** Keep `README.md` and `CHANGELOG.md` up to date. Include migration notes for breaking changes.
+- **Never break the app:** Check options when the logger is created, and throw a `ChalkError` if they're wrong. After that nothing may throw: report problems with `process.emitWarning()`, never `console`.
+- **Never lose logs:** Anything that's buffered must be written by `flushSync()`, which runs on `fatal()` and when the process exits.
+- **Keep it fast:** Run `pnpm bench` before and after changing anything that runs for each log. Work out what you can once per scope, and cache it.
+- **Test your changes:** Add a test for every bug fix and new behavior. The helpers in `tests/unit/helpers.js` cover most needs.
+- **Update the docs:** Change `README.md` and `CHANGELOG.md` with the code, and explain how to migrate from breaking changes.
 
 
 ## Pull Requests
 - Branch off `master` and keep each PR focused on one change.
-- Add tests and update documentation where needed.
-- Run the checks before pushing:
+- Run the checks before you push:
   ```bash
-  yarn typecheck && yarn lint && yarn test
+  pnpm typecheck && pnpm lint && pnpm test
   ```
-- Fill in the PR template and clearly explain what changed and why.
+- Fill in the PR template, and explain what changed and why.
