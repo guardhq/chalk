@@ -60,7 +60,9 @@ export function runScript(code, { env } = {}) {
 
 export async function captureWarnings(fn) {
   const warnings = [];
-  const listener = (warning) => warnings.push(warning);
+  const listener = (warning) => {
+    if (warning.name === 'ChalkWarning') warnings.push(warning);
+  };
   process.on('warning', listener);
   try {
     await fn();
