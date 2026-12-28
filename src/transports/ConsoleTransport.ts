@@ -1,11 +1,10 @@
 import type { ChalkLevel, LogFormat, LogRecord, OutputStream, TimestampOption, Transport } from '../types';
 import { resolveColorLevel, type ColorLevel } from '../utils/colors';
-import { createTimestampFormatter } from '../utils/timestamps';
 import { PrettyFormatter } from '../formatters/PrettyFormatter';
+import { createTimestampFormatter } from '../utils/timestamps';
+import { StreamOutput, type Writable } from './StreamOutput';
 import { JsonFormatter } from '../formatters/JsonFormatter';
 import { toSeverity, validateFormat } from '../core/Levels';
-import { Warnings, WriteBuffer } from '../utils/output';
-import { describeError } from '../utils/serialize';
 import { ChalkError } from '../core/ChalkError';
 import type { Entry } from '../core/Entry';
 
@@ -19,11 +18,9 @@ export interface ConsoleTransportOptions {
   format?: LogFormat;
   /** Colors in pretty output. Defaults to whatever the stream supports. */
   colors?: boolean;
-  /** Timestamp format for pretty output. Defaults to `datetime`. */
+  /** Timestamps in pretty output. Takes a format function, or `false` to turn them off. */
   timestamps?: TimestampOption;
 }
-
-type Writable = OutputStream & { writableLength?: number; write(chunk: string, callback?: () => void): unknown };
 
 
 export class ConsoleTransport implements Transport {
@@ -71,61 +68,5 @@ export class ConsoleTransport implements Transport {
     await this.flush();
     this.#output?.release();
     this.#output = undefined;
-  }
-}
-
-
-class StreamOutput {
-  static #outputs = new WeakMap<OutputStream, StreamOutput>();
-
-  static open(stream: Writable): StreamOutput {
-    let output = StreamOutput.#outputs.get(stream);
-    if (!output) StreamOutput.#outputs.set(stream, output = new StreamOutput(stream));
-    output.#users++;
-    return output;
-  }
-
-  static writeNow(stream: Writable, line: string) {
-    const output = StreamOutput.#outputs.get(stream);
-    if (output) {
-      output.push(line);
-      output.flushSync();
-    } else {
-      write(stream, line, closedWarnings);
-    }
-  }
-
-  #users = 0;
-  readonly #stream: Writable;
-  readonly #buffer?: WriteBuffer;
-  readonly #warnings = new Warnings();
-
-  private constructor(stream: Writable) {
-    this.#stream = stream;
-    if (!stream.isTTY) this.#buffer = new WriteBuffer((data) => write(stream, data, this.#warnings));
-  }
-
-  push(line: string) {
-    if (this.#buffer) this.#buffer.push(line);
-    else write(this.#stream, line, this.#warnings);
-  }
-
-  flushSync() {
-    this.#buffer?.flushSync();
-  }
-
-  release() {
-    this.flushSync();
-    if (--this.#users > 0) return;
-    StreamOutput.#outputs.delete(this.#stream);
-  }
-}
-
-const closedWarnings = new Warnings();
-function write(stream: Writable, data: string, warnings: Warnings) {
-  try {
-    stream.write(data);
-  } catch (error) {
-    warnings.warn('CHALK_CONSOLE_WRITE', `Couldn't write logs to the console: ${describeError(error)}`);
   }
 }

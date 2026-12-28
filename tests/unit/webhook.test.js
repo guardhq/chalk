@@ -1,7 +1,8 @@
+import { captureWarnings, mockFetch, runScript, sleep } from './helpers.js';
+import { Chalk, WebhookTransport } from '../../build/index.js';
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { Chalk, WebhookTransport } from '../../build/index.js';
-import { captureWarnings, mockFetch, runScript, sleep } from './helpers.js';
+
 
 const URL = 'https://discord.com/api/webhooks/123456/SECRET-TOKEN';
 const create = (options = {}, loggerOptions = {}) => new Chalk({ console: false, level: 'trace', webhook: { url: URL, interval: 0, ...options }, ...loggerOptions });
@@ -34,7 +35,7 @@ describe('webhook transport', () => {
 
   it('sends error details & fields, from the level it\'s given', async () => {
     fetchMock = mockFetch();
-    const logger = create({ level: 'info', username: 'Logs', avatarURL: 'https://example.com/logs.png', threadId: '999' });
+    const logger = create({ url: `${URL}?thread_id=999`, level: 'info', username: 'Logs' });
     logger.child({ guildId: '1' }).info('Joined a guild');
     logger.error('Failed.', new Error('boom'));
     await logger.flush();
@@ -42,7 +43,6 @@ describe('webhook transport', () => {
     const [{ url, body }] = fetchMock.requests;
     assert.equal(url, `${URL}?thread_id=999`);
     assert.equal(body.username, 'Logs');
-    assert.equal(body.avatar_url, 'https://example.com/logs.png');
     assert.equal(body.embeds[0].description, '```\nJoined a guild guildId=1\n```');
     assert.match(body.embeds[1].description, /^```\nFailed\.\n└─ Error: boom\n {4}at /);
   });
@@ -97,7 +97,6 @@ describe('webhook transport', () => {
     const [long, fenced] = fetchMock.requests.flatMap(request => request.body.embeds);
     assert.ok(long.description.length <= 4096);
     assert.match(long.description, /x\n… \(truncated\)\n```$/);
-    // Only the code block's own fences
     assert.equal(fenced.description.split('```').length, 3);
     for (const { body } of fetchMock.requests) {
       assert.ok(body.embeds.reduce((size, embed) => size + embed.title.length + embed.description.length, 0) <= 6000);
@@ -170,7 +169,6 @@ describe('webhook transport', () => {
       for (let i = 0; i < 100; i++) logger.error('job ' + i + ' failed');
       process.on('exit', () => console.log(calls));
     `);
-    // 3 tries, 1s and 2s apart. Then sending pauses and the flush gives up on the rest.
     assert.equal(stdout, '3\n');
     assert.ok(Date.now() - started < 5000);
   });
@@ -188,7 +186,6 @@ describe('webhook transport', () => {
   it('counts footers in the message size', async () => {
     fetchMock = mockFetch();
     const logger = create();
-    // 10 embeds fit without the "Repeated 2 times" footers, but not with them
     for (let i = 0; i < 10; i++) {
       const message = `${i}`.padEnd(580, 'x');
       logger.error(message);

@@ -23,10 +23,6 @@ export const TypeLevel: Readonly<Record<LogType, Exclude<ChalkLevel, 'silent'>>>
   fatal: 'fatal',
 });
 
-export const TypeSeverity = Object.freeze(
-  Object.fromEntries(Object.entries(TypeLevel).map(([type, level]) => [type, LevelSeverity[level]])),
-) as Readonly<Record<LogType, number>>;
-
 const levelBySeverity = new Map(Object.entries(LevelSeverity).map(([name, severity]) => [severity, name as ChalkLevel]));
 
 let version = 0;

@@ -1,21 +1,59 @@
-
 # Changelog
+
+## 4.0.0
+Version 4.0.0 removes the parts of the logger that were rarely used, keeps log files from growing forever, and is up to 3 times faster at pretty logs with objects. If you only use the log methods, `scope()`, `child()`, and the named colors, only the new file limits and label colors affect you.
+
+
+### Migrating from 3.x
+| Removed | Use instead |
+| --- | --- |
+| `api()`, `ws()`, and `cron()` | The normal log methods |
+| `hex()`, `bhex()`, `rgb()`, and `brgb()` | `color()` and `bcolor()`, with a color name or hex code |
+| `rgb(r, g, b)` and `[r, g, b]` colors | A color name or hex code |
+| `strip()` | `stripVTControlCharacters()` from `node:util` |
+| `isLevelEnabled()` | `logger.level` |
+| `timestamps: 'datetime'`, `'time'`, or `'iso'` | `true` for the default format, or your own function |
+| `sync` file option | Nothing, files are always written the safe way |
+| `avatarURL` webhook option | The avatar you set for the webhook in Discord |
+| `threadId` webhook option | `?thread_id=` at the end of the URL |
+| The default export | `import { Chalk } from '@guardhq/chalk'` |
+| The `ColorPalette` and `LabelColors` exports | Nothing, they're internal now |
+
+### Changed
+- **Log files have a size limit:** A new file is started at 20 MB, and the last 4 are kept. Change this with `maxSize` and `maxFiles`, or set `maxSize: Infinity` to keep a single file like before.
+- **Labels set to `true` are always grey.** Some names used to get their own color.
+- **Faster pretty logs:** Lines with objects take about a third of the time, and lines with errors about 30% less.
+
+### Added
+- **`dedupe` option:** Logs a repeating warning or error once, followed by how many times it repeated.
+- **`DedupeTransport`:** Does the same for a single transport.
+
+### Fixed
+- A field named `__proto__` was missing from JSON logs if another field, like `level`, had to be renamed.
+
 
 ## 3.0.0
 Version 3.0.0 is a complete rewrite of the logger. There is now a single `Chalk` class for both pretty and JSON logging, with no dependencies or worker threads. Logging outputs are handled through transports, including the console, files, webhooks, and custom transports. Each transport can have its own log level.
 
 
 ### Migrating from 2.x
-1. **`ChalkPino` has been removed.** Use `Chalk` instead. It handles logging directly without Pino, and the `mode` option has been renamed to `format`.
+1. **The package has moved to `@guardhq`.** It is now published as `@guardhq/chalk` instead of `@guardbot/chalk`. Update your install and imports.
+
+   ```diff
+   - import ... from '@guardbot/chalk';
+   + import ... from '@guardhq/chalk';
+   ```
+
+2. **`ChalkPino` has been removed.** Use `Chalk` instead. It handles logging directly without Pino, and the `mode` option has been renamed to `format`.
 
    ```diff
    - import { ChalkPino } from '@guardbot/chalk';
    - const logger = new ChalkPino({ mode: 'json' });
-   + import { Chalk } from '@guardbot/chalk';
+   + import { Chalk } from '@guardhq/chalk';
    + const logger = new Chalk({ format: 'json' });
    ```
 
-2. **Several options have been renamed.** `logFile`, `logWebhook`, `useColors`, `useTimestamps`, and `timestampFormat` have been replaced with `file`, `webhook`, `colors`, and `timestamps`. The `timestamps` option now accepts a formatting function.
+3. **Several options have been renamed.** `logFile`, `logWebhook`, `useColors`, `useTimestamps`, and `timestampFormat` have been replaced with `file`, `webhook`, `colors`, and `timestamps`. The `timestamps` option now accepts a formatting function.
 
    ```diff
    new Chalk({
@@ -31,7 +69,7 @@ Version 3.0.0 is a complete rewrite of the logger. There is now a single `Chalk`
    });
    ```
 
-3. **`scope()` now accepts labels directly.** You can pass a single label and its color or an object containing multiple labels.
+4. **`scope()` now accepts labels directly.** You can pass a single label and its color or an object containing multiple labels.
 
    ```diff
    - logger.scope({ scopedLabels: { redis: 'violet' } });
@@ -41,15 +79,15 @@ Version 3.0.0 is a complete rewrite of the logger. There is now a single `Chalk`
 
    The `level`, `logFile`, and `logWebhook` options have been removed from `scope()`. Scoped loggers inherit the parent logger's level unless their own level is set through `scoped.level`. Create a separate logger if you need a different file or webhook.
 
-4. **`log()` now uses the `info` level.** It follows the same filtering rules as `info()`. Previously, `log()` always printed messages regardless of the configured level. JSON output now uses `"level":"info"` instead of Pino's `"level":"fatal"`.
+5. **`log()` now uses the `info` level.** It follows the same filtering rules as `info()`. Previously, `log()` always printed messages regardless of the configured level. JSON output now uses `"level":"info"` instead of Pino's `"level":"fatal"`.
 
-5. **Webhooks default to `warn` and above.** In 2.x, webhooks also received `success()` messages. To include `info` messages, set the webhook level explicitly.
+6. **Webhooks default to `warn` and above.** In 2.x, webhooks also received `success()` messages. To include `info` messages, set the webhook level explicitly.
 
    ```ts
    webhook: { url, level: 'info' }
    ```
 
-6. **The JSON log format has changed.** A log entry now looks like this:
+7. **The JSON log format has changed.** A log entry now looks like this:
 
    ```json
    {
@@ -62,11 +100,11 @@ Version 3.0.0 is a complete rewrite of the logger. There is now a single `Chalk`
 
    In 2.x, JSON output used Pino's format, including numeric levels, timestamps in milliseconds, process information, and a `scopes` array. The new format uses a readable level name and a single `scope` field. Objects passed to the logger are included as fields in the JSON output, and errors are stored in an `err` object instead of being converted into message text.
 
-7. **Pretty log output has changed slightly.** The default timestamp format is now `[2026-09-26 19:02:33.412]`, replacing `[9/26/26, 19:02:33]`. The `INFO` label is now blue instead of yellow, and `DEBUG` is violet instead of orange.
+8. **Pretty log output has changed slightly.** The default timestamp format is now `[2026-09-26 19:02:33.412]`, replacing `[9/26/26, 19:02:33]`. The `INFO` label is now blue instead of yellow, and `DEBUG` is violet instead of orange.
 
-8. **Invalid options now throw errors during initialization.** Unknown log levels, unsupported colors, and invalid webhook URLs throw a `ChalkError`. Previously, unknown colors fell back to white. If a log file cannot be opened, the underlying file system error is thrown.
+9. **Invalid options now throw errors during initialization.** Unknown log levels, unsupported colors, and invalid webhook URLs throw a `ChalkError`. Previously, unknown colors fell back to white. If a log file cannot be opened, the underlying file system error is thrown.
 
-9. **Node.js 22.12 or newer is required.**
+10. **Node.js 22.12 or newer is required.**
 
 
 ### Added

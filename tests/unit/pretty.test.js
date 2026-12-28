@@ -1,7 +1,9 @@
+import { createLogger, memoryStream } from './helpers.js';
+import { Chalk } from '../../build/index.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { Chalk } from '../../build/index.js';
-import { createLogger, memoryStream } from './helpers.js';
+import { inspect } from 'node:util';
+
 
 const TIME = new Date(2026, 8, 26, 19, 2, 33, 7);
 
@@ -14,7 +16,7 @@ describe('pretty format', () => {
     assert.deepEqual(stream.lines, ['[CLIENT] [SHARD_4] [INFO] Gateway connected', '[CLIENT] [SHARD_4] No badge']);
   });
 
-  it('formats timestamps in each style', (t) => {
+  it('formats timestamps', (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: TIME });
     const format = (timestamps) => {
       const { logger, stream } = createLogger({ timestamps });
@@ -22,9 +24,7 @@ describe('pretty format', () => {
       return stream.lines[0];
     };
     assert.equal(format(undefined), '[2026-09-26 19:02:33.007] x');
-    assert.equal(format('datetime'), '[2026-09-26 19:02:33.007] x');
-    assert.equal(format('time'), '[19:02:33.007] x');
-    assert.equal(format('iso'), `[${TIME.toISOString()}] x`);
+    assert.equal(format(true), '[2026-09-26 19:02:33.007] x');
     assert.equal(format((date) => `${date.getFullYear()}!`), '[2026!] x');
     assert.equal(format(false), 'x');
     assert.throws(() => format('unix'), { code: 'InvalidOption' });
@@ -32,13 +32,13 @@ describe('pretty format', () => {
 
   it('keeps timestamps right from one second to the next', (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: TIME });
-    const { logger, stream } = createLogger({ timestamps: 'time' });
+    const { logger, stream } = createLogger({ timestamps: true });
     logger.log('a');
     t.mock.timers.tick(999);
     logger.log('b');
     t.mock.timers.tick(1);
     logger.log('c');
-    assert.deepEqual(stream.lines, ['[19:02:33.007] a', '[19:02:34.006] b', '[19:02:34.007] c']);
+    assert.deepEqual(stream.lines, ['[2026-09-26 19:02:33.007] a', '[2026-09-26 19:02:34.006] b', '[2026-09-26 19:02:34.007] c']);
   });
 
   it('never throws when a custom timestamp format does', () => {
@@ -51,6 +51,21 @@ describe('pretty format', () => {
     const { logger, stream } = createLogger();
     logger.info('Serving', 12, 'guilds', { shards: [0, 1] }, null, undefined, true, 10n);
     assert.equal(stream.lines[0], '[INFO] Serving 12 guilds { shards: [ 0, 1 ] } null undefined true 10n');
+  });
+
+  it('shows values exactly like Node does, also the ones it formats itself', () => {
+    const values = [
+      {}, { a: 1 }, { text: 'hi', none: null, missing: undefined, yes: true, big: 5n, zero: -0, nan: NaN },
+      { quote: "it's" }, { line: 'a\nb' }, { emoji: '😀' }, { 'my-key': 1, 2: 3 }, JSON.parse('{"__proto__":1}'), { constructor: 'x' },
+      { long: 'x'.repeat(80) }, { long: 'x'.repeat(81) }, { a: 'x'.repeat(40), b: 'y'.repeat(40) },
+      { get lazy() { return 1; } }, { [Symbol('id')]: 1 }, Object.create(null), new (class Guild { id = 1; })(), { nested: { deep: [1] } }, [1, 'a'],
+      1.5, -0, 10n, false, null, undefined, Symbol('s'), () => {},
+    ];
+    for (const colors of [true, false]) {
+      const { logger, stream } = createLogger({ colors });
+      for (const value of values) logger.log(value);
+      assert.deepEqual(stream.writes, values.map(value => `${inspect(value, { colors, depth: 4, breakLength: 100 })}\n`));
+    }
   });
 
   it('shows an error on its own as the message, with its details below', () => {
@@ -75,7 +90,6 @@ describe('pretty format', () => {
     assert.equal(lines[1], '└─ Error: Query failed');
     const causeLine = lines.findIndex(line => line === '   └─ Caused by: Error: socket hang up');
     assert.ok(causeLine > 1, 'the cause follows the error');
-    // The cause's own frame, then the frames it shares with the error
     assert.match(lines[causeLine + 1], /^ {7}at /);
     assert.match(lines[causeLine + 2], /^ {7}… \d+ more, as above$/);
   });
@@ -122,7 +136,6 @@ describe('pretty format', () => {
   it('turns colors off for NO_COLOR, non-terminals & `colors: false`, and on for FORCE_COLOR & `colors: true`', () => {
     const colored = (options) => {
       const { logger, stream } = createLogger({ colors: undefined, ...options });
-      // Written immediately, even when the stream isn't a terminal
       logger.fatal('x');
       return stream.output.includes('\x1b[');
     };

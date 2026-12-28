@@ -1,7 +1,8 @@
+import type { ChalkOptions, ColorInput, DedupeOptions, FileOptions, Transport, WebhookOptions } from '../types';
 import { createStyle, NO_STYLE, parseColor, type ColorLevel, type Style } from '../utils/colors';
-import type { ChalkOptions, ColorInput, Transport } from '../types';
 import { ConsoleTransport } from '../transports/ConsoleTransport';
 import { WebhookTransport } from '../transports/WebhookTransport';
+import { DedupeTransport } from '../transports/DedupeTransport';
 import { FileTransport } from '../transports/FileTransport';
 import { describeError } from '../utils/serialize';
 import { ChalkError } from './ChalkError';
@@ -18,68 +19,30 @@ export class Core {
   readonly sinks: readonly Sink[];
   readonly floor: number;
   readonly colors: ColorLevel;
-  readonly dim: Style;
   readonly #styles = new Map<string, Style>();
   readonly #failed = new WeakSet<Transport>();
 
   constructor(options: ChalkOptions) {
-    const sinks: Sink[] = [];
-    const add = (transport: Transport, levelName: string) => {
-      sinks.push({ transport, min: transport.level === undefined ? 0 : toSeverity(transport.level, levelName) });
-    };
-
-    let colors: ColorLevel;
+    let sinks: Sink[] = [];
     try {
-      colors = this.#addTransports(options, add);
+      const output = createConsole(options);
+      if (output) sinks.push(toSink(output));
+      if (options.file) sinks.push(toSink(createFile(options.file, options)));
+      if (options.webhook) sinks.push(toSink(createWebhook(options.webhook)));
+      if (options.dedupe) sinks = sinks.map(({ transport }) => toSink(createDedupe(transport, options.dedupe)));
+      sinks.push(...customSinks(options.transports));
+      this.colors = output?.colors ?? 0;
     } catch (error) {
-      const custom = Array.isArray(options.transports) ? options.transports : [];
-      for (const { transport } of sinks) {
-        if (!custom.includes(transport)) transport.close?.().catch(() => {});
-      }
+      for (const { transport } of sinks) void transport.close?.();
       throw error;
     }
-
     this.sinks = sinks;
     this.floor = Math.min(...sinks.map(sink => sink.min));
-    this.colors = colors;
-    this.dim = createStyle(undefined, colors, { dim: true });
-  }
-
-  #addTransports(options: ChalkOptions, add: (transport: Transport, levelName: string) => void): ColorLevel {
-    let colors: ColorLevel = 0;
-    if (options.console !== false) {
-      if (options.console !== undefined && options.console !== true && typeof options.console !== 'object') {
-        throw new ChalkError('InvalidOption', 'console', 'a boolean or console options', options.console);
-      }
-      const consoleOptions = typeof options.console === 'object' ? options.console : {};
-      const transport = new ConsoleTransport({ ...consoleOptions, format: options.format, colors: options.colors, timestamps: options.timestamps });
-      colors = transport.colors;
-      add(transport, 'console.level');
-    }
-
-    if (options.file) {
-      const file = typeof options.file === 'string' ? { path: options.file } : options.file;
-      add(new FileTransport({ timestamps: options.timestamps, ...file }), 'file.level');
-    }
-
-    if (options.webhook) {
-      const webhook = typeof options.webhook === 'string' || options.webhook instanceof URL ? { url: options.webhook } : options.webhook;
-      add(new WebhookTransport(webhook), 'webhook.level');
-    }
-
-    if (options.transports !== undefined && !Array.isArray(options.transports)) {
-      throw new ChalkError('InvalidOption', 'transports', 'an array of transports', options.transports);
-    }
-    for (const [index, transport] of (options.transports ?? []).entries()) {
-      if (typeof transport?.write !== 'function') throw new ChalkError('InvalidTransport', index);
-      add(transport, `transports[${index}].level`);
-    }
-    return colors;
   }
 
   style(color: ColorInput, bold: boolean): Style {
     if (this.colors === 0) return NO_STYLE;
-    const key = `${bold ? 'b:' : ''}${Array.isArray(color) ? 'rgb:' : ''}${color}`;
+    const key = `${bold ? 'b:' : ''}${color}`;
     let style = this.#styles.get(key);
     if (!style) {
       style = createStyle(parseColor(color), this.colors, { bold });
@@ -119,4 +82,36 @@ export class Core {
       if (result.status === 'rejected') this.transportFailed(this.sinks[i].transport, result.reason);
     });
   }
+}
+
+
+function createConsole({ console: option = true, format, colors, timestamps }: ChalkOptions): ConsoleTransport | undefined {
+  if (option === false) return undefined;
+  if (option !== true && (typeof option !== 'object' || option === null)) throw new ChalkError('InvalidOption', 'console', 'a boolean or console options', option);
+  return new ConsoleTransport({ ...(option === true ? {} : option), format, colors, timestamps });
+}
+
+function createFile(file: string | FileOptions, { timestamps }: ChalkOptions): FileTransport {
+  return new FileTransport({ timestamps, ...(typeof file === 'string' ? { path: file } : file) });
+}
+
+function createWebhook(webhook: string | URL | WebhookOptions): WebhookTransport {
+  return new WebhookTransport(typeof webhook === 'string' || webhook instanceof URL ? { url: webhook } : webhook);
+}
+
+function createDedupe(transport: Transport, option: unknown): DedupeTransport {
+  if (option !== true && typeof option !== 'object') throw new ChalkError('InvalidOption', 'dedupe', 'a boolean or dedupe options', option);
+  return new DedupeTransport(transport, option === true ? {} : option as DedupeOptions);
+}
+
+function customSinks(transports: unknown = []): Sink[] {
+  if (!Array.isArray(transports)) throw new ChalkError('InvalidOption', 'transports', 'an array of transports', transports);
+  return transports.map((transport: Transport, index) => {
+    if (typeof transport?.write !== 'function') throw new ChalkError('InvalidTransport', index);
+    return toSink(transport, `transports[${index}].level`);
+  });
+}
+
+function toSink(transport: Transport, levelName = 'level'): Sink {
+  return { transport, min: transport.level === undefined ? 0 : toSeverity(transport.level, levelName) };
 }

@@ -14,10 +14,10 @@ Closes #<!-- issue number, if applicable -->
 - [ ] Breaking change
 
 ## Checklist
-- [ ] `yarn typecheck`, `yarn lint` and `yarn test` pass.
+- [ ] `pnpm typecheck`, `pnpm lint`, and `pnpm test` pass.
 - [ ] Added or updated tests where needed.
-- [ ] Verified output with `yarn dev` if formatting or display changed.
-- [ ] Ran `yarn bench` before and after if formatting or output performance changed.
+- [ ] Verified output with `pnpm dev` if formatting or display changed.
+- [ ] Ran `pnpm bench` before and after if formatting or output performance changed.
 - [ ] Updated `README.md` and `CHANGELOG.md` where applicable.
 - [ ] Added a migration note for breaking changes.
 

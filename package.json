@@ -1,7 +1,7 @@
 {
-  "name": "@guardbot/chalk",
-  "version": "3.0.0",
-  "description": "A fast, colorful logger built for apps, with pretty & JSON output.",
+  "name": "@guardhq/chalk",
+  "version": "4.0.0",
+  "description": "A fast, colorful logger for Node.js apps and Discord bots, with pretty and JSON output.",
   "type": "module",
   "main": "./build/index.cjs",
   "module": "./build/index.js",
@@ -27,11 +27,11 @@
     "build": "tsup",
     "lint": "eslint .",
     "check:package": "attw --pack .",
-    "bench": "yarn build && node bench/index.js",
+    "bench": "pnpm build && node bench/index.js",
     "dev": "tsx --env-file-if-exists=.env tests/index.ts",
-    "typecheck": "tsc && tsc -p tests/tsconfig.json",
-    "test": "yarn build && node --test \"tests/unit/**/*.test.js\"",
-    "prepublishOnly": "yarn typecheck && yarn lint && yarn test && yarn check:package"
+    "typecheck": "tsc",
+    "test": "pnpm build && node --test \"tests/unit/**/*.test.js\"",
+    "prepublishOnly": "pnpm typecheck && pnpm lint && pnpm test && pnpm check:package"
   },
   "sideEffects": false,
   "publishConfig": {
@@ -39,7 +39,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/guardbotgg/chalk.git"
+    "url": "git+https://github.com/guardhq/chalk.git"
   },
   "keywords": [
     "logger",
@@ -54,24 +54,24 @@
   ],
   "license": "MIT",
   "author": "Aniket (github.com/aniket091)",
-  "homepage": "https://github.com/guardbotgg/chalk#readme",
+  "homepage": "https://github.com/guardhq/chalk#readme",
   "bugs": {
-    "url": "https://github.com/guardbotgg/chalk/issues"
+    "url": "https://github.com/guardhq/chalk/issues"
   },
   "devDependencies": {
-    "@arethetypeswrong/cli": "^0.18.5",
+    "@arethetypeswrong/cli": "^0.18.6",
     "@eslint/js": "^10.0.1",
-    "@types/node": "^22.0.0",
-    "eslint": "^10.11.0",
-    "globals": "^17.12.0",
-    "pino": "^10.3.1",
+    "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "pino": "^10.4.0",
     "tsup": "^8.5.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.70.1"
+    "typescript-eslint": "^8.77.0"
   },
   "engines": {
     "node": ">=22.12.0"
   },
-  "packageManager": "yarn@1.22.22"
+  "packageManager": "pnpm@11.14.0"
 }

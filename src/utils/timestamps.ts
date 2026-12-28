@@ -1,4 +1,4 @@
-import type { TimestampOption, TimestampStyle } from '../types';
+import type { TimestampOption } from '../types';
 import { ChalkError } from '../core/ChalkError';
 
 
@@ -7,24 +7,22 @@ export type TimestampFormatter = (time: number) => string;
 const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 const MILLISECONDS = Array.from({ length: 1000 }, (_, ms) => `${ms}`.padStart(3, '0'));
 
-const prefixes: Record<TimestampStyle, (date: Date) => string> = {
-  datetime: (date) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${prefixes.time(date)}`,
-  time: (date) => `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}.`,
-  iso: (date) => date.toISOString().slice(0, 20),
-};
+const localPrefix = (date: Date) =>
+  `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}.`;
 
 
-export function createTimestampFormatter(option: TimestampOption | undefined, name = 'timestamps'): TimestampFormatter | undefined {
+export function createTimestampFormatter(option: TimestampOption | undefined): TimestampFormatter | undefined {
   if (option === false) return undefined;
   if (typeof option === 'function') return cacheCustom(option);
-  if (option === undefined || option === true) return cacheStyle('datetime');
-  if (typeof option === 'string' && Object.hasOwn(prefixes, option)) return cacheStyle(option);
-  throw new ChalkError('InvalidOption', name, 'a boolean, "datetime", "time", "iso" or a function', option);
+  if (option === undefined || option === true) return cachePrefix(localPrefix);
+  throw new ChalkError('InvalidOption', 'timestamps', 'a boolean or a function', option);
 }
 
-function cacheStyle(style: TimestampStyle): TimestampFormatter {
-  const format = prefixes[style];
-  const suffix = style === 'iso' ? 'Z' : '';
+export function isoFormatter(): TimestampFormatter {
+  return cachePrefix(date => date.toISOString().slice(0, 20), 'Z');
+}
+
+function cachePrefix(format: (date: Date) => string, suffix = ''): TimestampFormatter {
   let second = NaN;
   let prefix = '';
   return (time) => {

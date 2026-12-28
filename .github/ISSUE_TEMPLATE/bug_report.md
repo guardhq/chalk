@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report unexpected behavior in @guardbot/chalk
+about: Report unexpected behavior in @guardhq/chalk
 title: 'BUG: '
 labels: bug
 assignees: ''
@@ -19,7 +19,7 @@ assignees: ''
 <!-- What should happen instead? -->
 
 ## Versions
-- `@guardbot/chalk`:
+- `@guardhq/chalk`:
 - Node.js version:
 - Module format: <!-- ESM / CommonJS -->
 - Runs with: <!-- Node.js / tsx / ts-node / Bun / Other -->

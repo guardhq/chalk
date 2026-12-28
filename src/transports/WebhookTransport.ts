@@ -1,7 +1,6 @@
-import type { ChalkLevel, LogRecord, LogType, Transport, WebhookOptions } from '../types';
 import { flushBeforeExit, isExiting, stopFlushingOnExit, Warnings } from '../utils/output';
-import { ColorPalette, LabelColors, toInteger } from '../utils/colors';
-import { PrettyFormatter } from '../formatters/PrettyFormatter';
+import type { ChalkLevel, LogRecord, Transport, WebhookOptions } from '../types';
+import { EmbedFormatter, type Embed } from '../formatters/EmbedFormatter';
 import { ChalkError } from '../core/ChalkError';
 import { safeText } from '../utils/serialize';
 import { toSeverity } from '../core/Levels';
@@ -9,14 +8,6 @@ import type { Entry } from '../core/Entry';
 
 
 export type WebhookTransportOptions = WebhookOptions;
-
-interface Embed {
-  title: string;
-  description: string;
-  color: number;
-  timestamp: string;
-  footer?: { text: string };
-}
 
 interface Queued {
   embed: Embed;
@@ -34,8 +25,6 @@ type Outcome = 'sent' | 'rejected' | 'retry' | 'unreachable';
 
 const MAX_EMBEDS = 10;
 const MAX_MESSAGE_SIZE = 6000;
-const MAX_TITLE = 256;
-const MAX_DESCRIPTION = 4096;
 
 const MAX_QUEUE = 100;
 const MAX_ATTEMPTS = 3;
@@ -43,11 +32,6 @@ const REQUEST_TIMEOUT = 5_000;
 const FLUSH_TIMEOUT = 5_000;
 const OFFLINE_PAUSE = 30_000;
 const MAX_RETRY_DELAY = 60_000;
-const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
-
-const EMOJIS: Record<LogType, string> = {
-  trace: '🔍', debug: '🐛', info: 'ℹ️', success: '✅', log: '💬', warn: '⚠️', error: '❌', fatal: '💀',
-};
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -58,9 +42,8 @@ export class WebhookTransport implements Transport {
   readonly #url: string;
   readonly #safeUrl: string;
   readonly #username?: string;
-  readonly #avatarURL?: string;
   readonly #interval: number;
-  readonly #formatter = new PrettyFormatter({ colors: 0 });
+  readonly #formatter = new EmbedFormatter();
   readonly #warnings = new Warnings();
 
   #queue: Queued[] = [];
@@ -78,7 +61,7 @@ export class WebhookTransport implements Transport {
   #disabled = false;
 
   constructor(options: WebhookTransportOptions) {
-    const url = parseWebhookURL(options?.url, options?.threadId);
+    const url = parseWebhookURL(options?.url);
     if (options.level !== undefined) toSeverity(options.level, 'webhook.level');
     const interval = options.interval ?? 2000;
     if (typeof interval !== 'number' || !Number.isFinite(interval) || interval < 0) {
@@ -89,13 +72,12 @@ export class WebhookTransport implements Transport {
     this.#url = url.href;
     this.#safeUrl = redact(url.href);
     this.#username = options.username;
-    this.#avatarURL = options.avatarURL;
     this.#interval = interval;
   }
 
   write(record: LogRecord): void {
     if (this.#disabled || isExiting()) return;
-    const embed = this.#embed(record as Entry);
+    const embed = this.#formatter.format(record as Entry);
     const key = `${embed.title}\n${embed.description}`;
 
     const last = this.#queue.at(-1);
@@ -207,10 +189,12 @@ export class WebhookTransport implements Transport {
   }
 
   async #post(batch: Batch): Promise<Outcome> {
+    const { dropped } = batch;
     const body = JSON.stringify({
-      content: batch.dropped > 0 ? `⚠️ ${plural(batch.dropped, 'more log')} ${batch.dropped === 1 ? 'was' : 'were'} dropped, as they came in faster than Discord accepts them.` : undefined,
+      content: dropped > 0
+        ? `⚠️ ${plural(dropped, 'more log')} ${dropped === 1 ? 'was' : 'were'} dropped, as they came in faster than Discord accepts them.`
+        : undefined,
       username: this.#username,
-      avatar_url: this.#avatarURL,
       embeds: batch.items.map(({ embed, count }) => (count > 1 ? { ...embed, footer: { text: repeated(count) } } : embed)),
       allowed_mentions: { parse: [] },
     });
@@ -243,7 +227,10 @@ export class WebhookTransport implements Transport {
     if (response.status >= 500) return 'retry';
     if (response.status === 401 || response.status === 403 || response.status === 404) {
       this.#disable();
-      this.#warnings.warn('CHALK_WEBHOOK_INVALID', `The Discord webhook ${this.#safeUrl} was deleted or can't be used (HTTP ${response.status}), so logs won't be sent to it anymore.`);
+      this.#warnings.warn(
+        'CHALK_WEBHOOK_INVALID',
+        `The Discord webhook ${this.#safeUrl} was deleted or can't be used (HTTP ${response.status}), so logs won't be sent to it anymore.`,
+      );
       return 'rejected';
     }
     this.#warnings.warn('CHALK_WEBHOOK_REJECTED', `Discord rejected logs sent to the webhook ${this.#safeUrl} (${this.#lastError})`);
@@ -259,7 +246,12 @@ export class WebhookTransport implements Transport {
     });
     this.#handled = Math.max(this.#handled, target);
     this.#attempts = 0;
-    if (count > 0) this.#warnings.warn('CHALK_WEBHOOK_TIMEOUT', `${plural(count, 'log')} couldn't be sent to the Discord webhook ${this.#safeUrl} in time, and were dropped (${this.#lastError || 'rate limited'}).`);
+    if (count > 0) {
+      this.#warnings.warn(
+        'CHALK_WEBHOOK_TIMEOUT',
+        `${plural(count, 'log')} couldn't be sent to the Discord webhook ${this.#safeUrl} in time, and were dropped (${this.#lastError || 'rate limited'}).`,
+      );
+    }
     if (this.#queue.length === 0 && !this.#sending) stopFlushingOnExit(this);
   }
 
@@ -271,22 +263,10 @@ export class WebhookTransport implements Transport {
     this.#timer = undefined;
     stopFlushingOnExit(this);
   }
-
-  #embed(entry: Entry): Embed {
-    const { type } = entry;
-    const labels = entry.labels.map(label => `[${label.toUpperCase()}]`);
-    if (type !== 'log') labels.push(`[${type.toUpperCase()}]`);
-    return {
-      title: truncate(`${EMOJIS[type]} ${labels.join(' ') || 'Log'}`, MAX_TITLE),
-      description: codeBlock(this.#formatter.body(entry)),
-      color: toInteger(ColorPalette[LabelColors[type] ?? 'grey']),
-      timestamp: new Date(entry.time).toISOString(),
-    };
-  }
 }
 
 
-function parseWebhookURL(value: unknown, threadId: unknown): URL {
+function parseWebhookURL(value: unknown): URL {
   if (typeof value !== 'string' && !(value instanceof URL)) throw new ChalkError('InvalidWebhookURL', describeType(value));
   let url: URL;
   try {
@@ -295,10 +275,6 @@ function parseWebhookURL(value: unknown, threadId: unknown): URL {
     throw new ChalkError('InvalidWebhookURL', `"${redact(String(value))}"`);
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new ChalkError('InvalidWebhookURL', `"${redact(url.href)}"`);
-  if (threadId !== undefined) {
-    if (typeof threadId !== 'string' || !threadId) throw new ChalkError('InvalidOption', 'webhook.threadId', 'a thread ID', threadId);
-    url.searchParams.set('thread_id', threadId);
-  }
   return url;
 }
 
@@ -312,23 +288,7 @@ function describeType(value: unknown): string {
   return `${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type}`;
 }
 
-function codeBlock(text: string): string {
-  const safe = (text || ' ').replace(/`(?=`)/g, `\`${ZERO_WIDTH_SPACE}`);
-  const room = MAX_DESCRIPTION - 8;
-  return `\`\`\`\n${safe.length > room ? `${cut(safe, room - 15)}\n… (truncated)` : safe}\n\`\`\``;
-}
-
 const repeated = (count: number) => `Repeated ${count} times`;
-
-function truncate(text: string, length: number): string {
-  return text.length <= length ? text : `${cut(text, length - 1)}…`;
-}
-
-function cut(text: string, length: number): string {
-  if (text.length <= length) return text;
-  const code = text.charCodeAt(length - 1);
-  return text.slice(0, code >= 0xD800 && code <= 0xDBFF ? length - 1 : length);
-}
 
 function parseRetryAfter(body: string): number | undefined {
   try {
